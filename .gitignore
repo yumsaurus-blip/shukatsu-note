@@ -1,0 +1,11 @@
+# 個人データは絶対にアップロードしない
+companies.json
+companies.json.bak
+*.bak
+*.json.tmp
+
+# ローカル用ファイル
+__pycache__/
+*.exe
+*.zip
+.claude/

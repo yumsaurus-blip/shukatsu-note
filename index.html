@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>就活ノート - 企業情報まとめ</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --accent: #2f6fed;
+    --accent-soft: #e8f0fe;
+    --text: #1f2937;
+    --sub: #6b7280;
+    --border: #e5e7eb;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: 110px; /* 常駐入力バーの分 */
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 { font-size: 18px; color: var(--accent); cursor: pointer; white-space: nowrap; }
+  header input#search {
+    flex: 1;
+    max-width: 320px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  header .count { font-size: 13px; color: var(--sub); margin-left: auto; white-space: nowrap; }
+  header button.tool {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--sub);
+    white-space: nowrap;
+  }
+  header button.tool:hover { background: var(--accent-soft); color: var(--accent); }
+
+  main { max-width: 960px; margin: 0 auto; padding: 20px; }
+
+  /* ---- 絞り込み・並び替えツールバー ---- */
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar select {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    background: var(--card);
+    color: var(--text);
+  }
+  .toolbar .shown { font-size: 12px; color: var(--sub); margin-left: auto; }
+
+  /* ---- 企業カード一覧 ---- */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+  }
+  .company-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    cursor: pointer;
+    transition: box-shadow .15s, transform .15s;
+  }
+  .company-card:hover {
+    box-shadow: 0 4px 14px rgba(47,111,237,.15);
+    transform: translateY(-2px);
+  }
+  .company-card h2 { font-size: 16px; margin-bottom: 6px; }
+  .status-chip {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .deadline {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef2f7;
+    color: var(--sub);
+    margin-left: 6px;
+    margin-bottom: 8px;
+  }
+  .deadline.near { background: #fef3c7; color: #b45309; }
+  .deadline.soon { background: #fee2e2; color: #b91c1c; font-weight: bold; }
+  .deadline.over { background: #e5e7eb; color: #6b7280; }
+  .company-card .preview {
+    font-size: 12.5px;
+    color: var(--sub);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .company-card .meta {
+    font-size: 11px;
+    color: var(--sub);
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .empty {
+    text-align: center;
+    color: var(--sub);
+    padding: 60px 20px;
+    font-size: 14px;
+    line-height: 2;
+  }
+  .empty b { color: var(--accent); }
+
+  /* ---- 企業詳細ページ ---- */
+  .detail { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  .detail .back {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 14px;
+    cursor: pointer;
+    margin-bottom: 14px;
+    padding: 0;
+  }
+  .detail-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .detail-head h2 { font-size: 22px; }
+  .detail-head .rename { background: none; border: none; cursor: pointer; color: #b0b6c0; font-size: 16px; }
+  .detail-head .rename:hover { color: var(--accent); }
+  .detail-head input.namebox {
+    font-size: 20px;
+    padding: 6px 10px;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    min-width: 260px;
+  }
+  .detail-head select {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .detail-head .del {
+    margin-left: auto;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--danger);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .detail .created { font-size: 12px; color: var(--sub); margin-bottom: 18px; }
+
+  .section-title { font-size: 13px; color: var(--sub); margin: 18px 0 8px; font-weight: bold; }
+  .fields { display: flex; flex-direction: column; gap: 6px; }
+  .field-row {
+    display: flex;
+    gap: 10px;
+    font-size: 14px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: 8px;
+    align-items: center;
+  }
+  .field-row .key { color: var(--sub); min-width: 90px; font-size: 13px; }
+  .field-row .val { flex: 1; word-break: break-all; }
+  .field-row a { color: var(--accent); }
+  .field-row button, .note-row button {
+    background: none;
+    border: none;
+    color: #b0b6c0;
+    cursor: pointer;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .field-row button:hover, .note-row button:hover { color: var(--accent); }
+  .field-row button.x:hover, .note-row button.x:hover { color: var(--danger); }
+
+  .notes { display: flex; flex-direction: column; gap: 8px; }
+  .note-row {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    align-items: flex-start;
+  }
+  .note-row .body { flex: 1; white-space: pre-wrap; word-break: break-all; }
+  .note-row .body a { color: var(--accent); }
+  .note-row time { font-size: 11px; color: var(--sub); white-space: nowrap; padding-top: 2px; }
+
+  /* ---- 編集ボックス・マスク表示 ---- */
+  input.editbox {
+    flex: 1;
+    padding: 6px 10px;
+    border: 1.5px solid var(--accent);
+    border-radius: 6px;
+    font-size: 14px;
+  }
+  .minibtn {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: none;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .secret {
+    background: #f3f4f6;
+    border: 1px dashed #cbd5e1;
+    border-radius: 6px;
+    padding: 0 6px;
+    cursor: pointer;
+    letter-spacing: 1px;
+  }
+  .secret.shown { background: #fff7ed; border-color: #fdba74; letter-spacing: normal; }
+
+  /* ---- 常駐入力バー ---- */
+  .input-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding: 12px 20px 16px;
+    box-shadow: 0 -4px 16px rgba(0,0,0,.06);
+    z-index: 20;
+  }
+  .input-bar .inner { max-width: 960px; margin: 0 auto; }
+  .input-bar form { display: flex; gap: 10px; }
+  .input-bar input {
+    flex: 1;
+    padding: 12px 16px;
+    font-size: 15px;
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    outline: none;
+  }
+  .input-bar button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 0 22px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .input-bar button:hover { opacity: .9; }
+  .input-bar .hint { font-size: 11.5px; color: var(--sub); margin-top: 6px; }
+  .toast {
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--text);
+    color: #fff;
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity .25s;
+    pointer-events: none;
+    z-index: 30;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 onclick="showList()">📋 就活ノート</h1>
+  <input id="search" type="text" placeholder="企業名・メモ・項目を検索…" oninput="render()">
+  <span class="count" id="count"></span>
+  <button class="tool" onclick="exportData()">書き出し</button>
+  <button class="tool" onclick="document.getElementById('importFile').click()">読み込み</button>
+  <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(this)">
+</header>
+
+<main id="main"></main>
+
+<div class="input-bar">
+  <div class="inner">
+    <form onsubmit="handleInput(event)">
+      <input id="quickInput" type="text" autofocus disabled
+             placeholder="読み込み中…">
+      <button type="submit">登録</button>
+    </form>
+    <div class="hint">
+      💡 <b>企業名 + 情報</b> で自動登録。URLはリンク化、「締切:6/30」「業界:IT」など「項目:値」も自動登録。
+      締切を入れるとカードに残り日数が表示されます。「PW: ○○」は自動で伏せ字になります。
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = "shukatsu-companies-v1";
+const STATUSES = ["気になる", "エントリー済", "ES提出", "Webテスト", "面接中", "内定", "見送り"];
+const STATUS_COLORS = {
+  "気になる": "#6b7280", "エントリー済": "#2f6fed", "ES提出": "#7c3aed",
+  "Webテスト": "#0891b2", "面接中": "#d97706", "内定": "#16a34a", "見送り": "#9ca3af"
+};
+const DEADLINE_KEYS = /締切|〆切|期限|deadline/i;
+const SECRET_KEYS = /pw|パスワード|password/i;
+
+let companies = [];
+let currentId = null; // null = 一覧表示
+let backend = null;   // デスクトップ版(pywebview)のAPI。ブラウザ版ではnullのまま
+let editing = null;   // {type:"field"|"note"|"name", idx}
+let flt = { status: "", kubun: "", sort: "new" };
+
+async function loadData() {
+  if (backend) {
+    try { return JSON.parse(await backend.load_data()) || []; }
+    catch { return []; }
+  }
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+function save() {
+  const json = JSON.stringify(companies);
+  if (backend) backend.save_data(json);
+  else localStorage.setItem(STORAGE_KEY, json);
+}
+
+/* 表記ゆれ吸収: 全角英数→半角、半角カナ→全角(NFKC)、大文字→小文字 */
+function normName(s) {
+  return s.normalize("NFKC").toLowerCase();
+}
+function esc(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+function secretSpan(escapedVal) {
+  return `<span class="secret" data-v="${escapedVal}" onclick="toggleSecret(this)" title="クリックで表示/非表示">●●●●●●</span>`;
+}
+/* esc → 「PW: 値」を伏せ字化 → URLをリンク化 */
+function rich(s) {
+  let h = esc(s);
+  h = h.replace(/((?:仮|初回|本)?(?:PW|pw|Pw|パスワード)\s*[:：]\s*)(\S+)/g,
+    (m, label, val) => label + secretSpan(val));
+  h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  return h;
+}
+function toggleSecret(el) {
+  if (el.classList.toggle("shown")) el.textContent = el.dataset.v;
+  else el.textContent = "●●●●●●";
+}
+function fmtDate(ts) {
+  const d = new Date(ts);
+  return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  toast("コピーしました");
+}
+
+/* ---- 締切の解析 ---- */
+function parseDateStr(s) {
+  let m = s.match(/(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);
+  if (m) return new Date(+m[1], m[2]-1, +m[3]);
+  m = s.match(/(\d{1,2})[\/月](\d{1,2})/);
+  if (m) {
+    const now = new Date();
+    let d = new Date(now.getFullYear(), m[1]-1, +m[2]);
+    // 半年以上前の日付なら来年と解釈(年をまたぐ締切対応)
+    if (d - now < -180 * 86400000) d = new Date(now.getFullYear()+1, m[1]-1, +m[2]);
+    return d;
+  }
+  return null;
+}
+function getDeadline(c) {
+  for (const f of c.fields) {
+    if (DEADLINE_KEYS.test(f.key)) {
+      const d = parseDateStr(f.value);
+      if (d) return d;
+    }
+  }
+  return null;
+}
+function daysLeft(d) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const dd = new Date(d); dd.setHours(0,0,0,0);
+  return Math.round((dd - today) / 86400000);
+}
+function deadlineBadge(c) {
+  const dl = getDeadline(c);
+  if (!dl) return "";
+  const n = daysLeft(dl);
+  const md = `${dl.getMonth()+1}/${dl.getDate()}`;
+  if (n < 0) return `<span class="deadline over">締切 ${md} 終了</span>`;
+  if (n === 0) return `<span class="deadline soon">締切 今日!</span>`;
+  const cls = n <= 3 ? "soon" : n <= 7 ? "near" : "";
+  return `<span class="deadline ${cls}">締切 ${md} あと${n}日</span>`;
+}
+function statusChip(status) {
+  const col = STATUS_COLORS[status] || "#6b7280";
+  return `<span class="status-chip" style="background:${col}1d;color:${col}">${esc(status)}</span>`;
+}
+
+/* ---- 常駐入力の解析 ----
+   1語目 = 企業名、残り = 情報。
+   - URL → fields に「URL」として登録(複数可)
+   - 「キー:値」「キー：値」 → fields に登録
+   - その他 → タイムスタンプ付きメモとして追記 */
+function handleInput(e) {
+  e.preventDefault();
+  const input = document.getElementById("quickInput");
+  const raw = input.value.trim();
+  if (!raw) return;
+
+  const tokens = raw.split(/\s+/);
+  const name = tokens.shift();
+  const rest = tokens.join(" ");
+
+  let c = companies.find(x => normName(x.name) === normName(name));
+  const isNew = !c;
+  if (isNew) {
+    c = { id: Date.now() + "" + Math.random().toString(36).slice(2,6),
+          name, status: STATUSES[0], fields: [], notes: [], createdAt: Date.now() };
+    companies.unshift(c);
+  }
+
+  let noteText = rest;
+
+  // URL抽出
+  const urls = noteText.match(/https?:\/\/[^\s]+/g) || [];
+  for (const u of urls) {
+    if (!c.fields.some(f => f.value === u)) c.fields.push({ key: "URL", value: u });
+  }
+  noteText = noteText.replace(/https?:\/\/[^\s]+/g, "").trim();
+
+  // 「キー:値」抽出(キーは10文字以内、URLのコロンは上で除去済み)
+  noteText = noteText.replace(/(\S{1,10})[:：]\s*(\S+)/g, (m, k, v) => {
+    const exist = c.fields.find(f => f.key === k);
+    if (exist) exist.value = v; else c.fields.push({ key: k, value: v });
+    return "";
+  }).replace(/\s+/g, " ").trim();
+
+  if (noteText) c.notes.unshift({ text: noteText, at: Date.now() });
+
+  editing = null;
+  save();
+  input.value = "";
+  toast(isNew ? `「${name}」のページを作成しました` : `「${name}」に追記しました`);
+  render();
+}
+
+/* ---- 表示 ---- */
+function showList() { currentId = null; editing = null; render(); }
+function openCompany(id) { currentId = id; editing = null; render(); }
+
+function render() {
+  document.getElementById("count").textContent = `${companies.length}社`;
+  const main = document.getElementById("main");
+  if (currentId) {
+    const c = companies.find(x => x.id === currentId);
+    if (!c) { currentId = null; return render(); }
+    main.innerHTML = renderDetail(c);
+  } else {
+    main.innerHTML = renderList();
+  }
+  const eb = document.getElementById("editBox");
+  if (eb) { eb.focus(); eb.select(); }
+}
+
+function getKubun(c) {
+  const f = c.fields.find(f => f.key === "区分");
+  return f ? f.value : "";
+}
+
+function renderToolbar(shownCount) {
+  const kubuns = [...new Set(companies.map(getKubun).filter(Boolean))];
+  return `<div class="toolbar">
+    <select onchange="flt.status=this.value;render()">
+      <option value="">全ステータス</option>
+      ${STATUSES.map(s => `<option value="${s}" ${flt.status === s ? "selected" : ""}>${s}</option>`).join("")}
+    </select>
+    <select onchange="flt.kubun=this.value;render()">
+      <option value="">全区分</option>
+      ${kubuns.map(k => `<option value="${esc(k)}" ${flt.kubun === k ? "selected" : ""}>${esc(k)}</option>`).join("")}
+    </select>
+    <select onchange="flt.sort=this.value;render()">
+      <option value="new" ${flt.sort === "new" ? "selected" : ""}>新しい順</option>
+      <option value="deadline" ${flt.sort === "deadline" ? "selected" : ""}>締切が近い順</option>
+      <option value="name" ${flt.sort === "name" ? "selected" : ""}>名前順</option>
+    </select>
+    <span class="shown">${shownCount}件表示</span>
+  </div>`;
+}
+
+function renderList() {
+  const q = normName(document.getElementById("search").value.trim());
+  let list = companies.filter(c => {
+    if (flt.status && c.status !== flt.status) return false;
+    if (flt.kubun && getKubun(c) !== flt.kubun) return false;
+    if (q) {
+      const hay = normName([c.name,
+        ...c.fields.map(f => f.key + " " + f.value),
+        ...c.notes.map(n => n.text)].join(" "));
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (flt.sort === "name") {
+    list = [...list].sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  } else if (flt.sort === "deadline") {
+    list = [...list].sort((a, b) => {
+      const da = getDeadline(a), db = getDeadline(b);
+      if (da && db) return da - db;
+      if (da) return -1;
+      if (db) return 1;
+      return b.createdAt - a.createdAt;
+    });
+  } else {
+    list = [...list].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  const toolbar = companies.length ? renderToolbar(list.length) : "";
+
+  if (!list.length) {
+    return toolbar + `<div class="empty">
+      ${companies.length ? "条件に合う企業がありません" :
+        `まだ企業が登録されていません。<br>
+         下の入力欄に <b>「企業名 + 情報」</b> を打つと自動でページが作られます。<br>
+         例: <b>サイバーエージェント 業界:IT 締切:7/15 https://www.cyberagent.co.jp</b>`}
+    </div>`;
+  }
+  return toolbar + `<div class="grid">` + list.map(c => {
+    const url = c.fields.find(f => f.key === "URL");
+    const preview = c.notes[0] ? c.notes[0].text : (url ? url.value : "メモなし");
+    return `<div class="company-card" onclick="openCompany('${c.id}')">
+      <h2>${esc(c.name)}</h2>
+      <div>${statusChip(c.status)}${deadlineBadge(c)}</div>
+      <div class="preview">${esc(preview)}</div>
+      <div class="meta">
+        <span>メモ ${c.notes.length}件</span>
+        <span>${fmtDate(c.createdAt)} 登録</span>
+      </div>
+    </div>`;
+  }).join("") + `</div>`;
+}
+
+function editInner(value) {
+  return `<input id="editBox" class="editbox" value="${esc(value)}" onkeydown="editKey(event)">
+    <button class="minibtn" onclick="commitEdit()">保存</button>
+    <button class="minibtn" onclick="cancelEdit()">取消</button>`;
+}
+
+function renderDetail(c) {
+  const isEditing = (type, idx) => editing && editing.type === type && editing.idx === idx;
+
+  const nameHtml = isEditing("name", 0)
+    ? `<input id="editBox" class="namebox" value="${esc(c.name)}" onkeydown="editKey(event)">
+       <button class="minibtn" onclick="commitEdit()">保存</button>
+       <button class="minibtn" onclick="cancelEdit()">取消</button>`
+    : `<h2>${esc(c.name)}</h2>
+       <button class="rename" title="名前を変更(既存の企業名にすると統合できます)" onclick="startEdit('name',0)">✎</button>`;
+
+  const fieldsHtml = c.fields.length
+    ? c.fields.map((f, i) => {
+        if (isEditing("field", i)) {
+          return `<div class="field-row"><span class="key">${esc(f.key)}</span>${editInner(f.value)}</div>`;
+        }
+        const valHtml = SECRET_KEYS.test(f.key) ? secretSpan(esc(f.value)) : rich(f.value);
+        return `<div class="field-row">
+          <span class="key">${esc(f.key)}</span>
+          <span class="val">${valHtml}</span>
+          <button title="コピー" onclick="copyField('${c.id}',${i})">⧉</button>
+          <button title="編集" onclick="startEdit('field',${i})">✎</button>
+          <button class="x" title="削除" onclick="deleteField('${c.id}',${i})">✕</button>
+        </div>`;
+      }).join("")
+    : `<div class="field-row"><span class="val" style="color:var(--sub)">まだ項目がありません(入力欄で「URL:… 締切:…」のように追加)</span></div>`;
+
+  const notesHtml = c.notes.length
+    ? c.notes.map((n, i) => {
+        if (isEditing("note", i)) return `<div class="note-row">${editInner(n.text)}</div>`;
+        return `<div class="note-row">
+          <div class="body">${rich(n.text)}</div>
+          <time>${fmtDate(n.at)}</time>
+          <button title="コピー" onclick="copyNote('${c.id}',${i})">⧉</button>
+          <button title="編集" onclick="startEdit('note',${i})">✎</button>
+          <button class="x" title="削除" onclick="deleteNote('${c.id}',${i})">✕</button>
+        </div>`;
+      }).join("")
+    : `<div class="note-row"><span style="color:var(--sub);font-size:13px">まだメモがありません</span></div>`;
+
+  const dl = getDeadline(c);
+  const dlTxt = dl ? (() => {
+    const n = daysLeft(dl);
+    return ` ・ 締切 ${dl.getMonth()+1}/${dl.getDate()}${n < 0 ? "(終了)" : n === 0 ? "(今日!)" : `(あと${n}日)`}`;
+  })() : "";
+
+  return `<div class="detail">
+    <button class="back" onclick="showList()">← 一覧に戻る</button>
+    <div class="detail-head">
+      ${nameHtml}
+      <select onchange="changeStatus('${c.id}', this.value)">
+        ${STATUSES.map(s => `<option ${s === c.status ? "selected" : ""}>${s}</option>`).join("")}
+      </select>
+      <button class="del" onclick="deleteCompany('${c.id}')">企業を削除</button>
+    </div>
+    <div class="created">${fmtDate(c.createdAt)} 登録${dlTxt}</div>
+    <div class="section-title">📌 基本情報</div>
+    <div class="fields">${fieldsHtml}</div>
+    <div class="section-title">📝 メモ(新しい順)</div>
+    <div class="notes">${notesHtml}</div>
+  </div>`;
+}
+
+/* ---- 編集 ---- */
+function startEdit(type, idx) { editing = { type, idx }; render(); }
+function cancelEdit() { editing = null; render(); }
+function editKey(e) {
+  if (e.key === "Enter") { e.preventDefault(); commitEdit(); }
+  else if (e.key === "Escape") cancelEdit();
+}
+function commitEdit() {
+  const box = document.getElementById("editBox");
+  const c = companies.find(x => x.id === currentId);
+  if (!box || !c || !editing) { editing = null; return render(); }
+  const v = box.value.trim();
+  if (v) {
+    if (editing.type === "field") c.fields[editing.idx].value = v;
+    else if (editing.type === "note") c.notes[editing.idx].text = v;
+    else if (editing.type === "name") renameCompany(c, v);
+  }
+  editing = null;
+  save();
+  render();
+}
+
+/* 名前変更。既存企業と同名(表記ゆれ含む)なら統合する */
+function renameCompany(c, newName) {
+  if (newName === c.name) return;
+  const other = companies.find(x => x.id !== c.id && normName(x.name) === normName(newName));
+  if (other) {
+    if (!confirm(`「${other.name}」がすでに存在します。この企業と統合しますか?\n(項目とメモが1つのページにまとめられます)`)) return;
+    for (const f of other.fields) {
+      if (!c.fields.some(g => g.key === f.key && g.value === f.value)) c.fields.push(f);
+    }
+    c.notes = [...c.notes, ...other.notes].sort((a, b) => b.at - a.at);
+    c.createdAt = Math.min(c.createdAt, other.createdAt);
+    companies = companies.filter(x => x.id !== other.id);
+    toast(`「${other.name}」を統合しました`);
+  }
+  c.name = newName;
+}
+
+/* ---- 操作 ---- */
+function copyField(id, i) {
+  const c = companies.find(x => x.id === id);
+  if (c && c.fields[i]) copyText(c.fields[i].value);
+}
+function copyNote(id, i) {
+  const c = companies.find(x => x.id === id);
+  if (c && c.notes[i]) copyText(c.notes[i].text);
+}
+function changeStatus(id, status) {
+  const c = companies.find(x => x.id === id);
+  if (c) { c.status = status; save(); render(); }
+}
+function deleteField(id, i) {
+  const c = companies.find(x => x.id === id);
+  if (c) { c.fields.splice(i, 1); editing = null; save(); render(); }
+}
+function deleteNote(id, i) {
+  const c = companies.find(x => x.id === id);
+  if (c) { c.notes.splice(i, 1); editing = null; save(); render(); }
+}
+function deleteCompany(id) {
+  const c = companies.find(x => x.id === id);
+  if (c && confirm(`「${c.name}」を削除しますか?この操作は元に戻せません。`)) {
+    companies = companies.filter(x => x.id !== id);
+    currentId = null;
+    editing = null;
+    save(); render();
+  }
+}
+
+/* ---- バックアップ ---- */
+function exportData() {
+  const blob = new Blob([JSON.stringify(companies, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "shukatsu-backup.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importData(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!Array.isArray(data)) throw new Error();
+      companies = data;
+      save(); render();
+      toast(`${data.length}社を読み込みました`);
+    } catch {
+      toast("読み込みに失敗しました(JSON形式が不正です)");
+    }
+  };
+  reader.readAsText(file);
+  input.value = "";
+}
+
+async function start(api) {
+  backend = api || null;
+  companies = await loadData();
+  render();
+  const qi = document.getElementById("quickInput");
+  qi.disabled = false;
+  qi.placeholder = "例: トヨタ 締切:6/30 説明会参加 https://toyota.jp/recruit";
+  qi.focus();
+  window.appReady = true; // 読み込み完了の目印(テストでも使用)
+}
+if (window.pywebview) {
+  start(window.pywebview.api);
+} else {
+  // デスクトップ版はAPI準備完了イベントを待つ。来なければブラウザ版としてlocalStorageで起動
+  window.addEventListener("pywebviewready", () => start(window.pywebview.api));
+  setTimeout(() => { if (!backend) start(null); }, 200);
+}
+</script>
+</body>
+</html>
