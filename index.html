@@ -69,6 +69,36 @@
   }
   .toolbar .shown { font-size: 12px; color: var(--sub); margin-left: auto; }
 
+  /* ---- 予定欄 ---- */
+  .schedule {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+  }
+  .schedule .sched-head { font-size: 13px; font-weight: bold; color: var(--sub); margin-bottom: 4px; }
+  .sched-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 4px;
+    font-size: 14px;
+    border-top: 1px solid var(--bg);
+  }
+  .schedule .sched-row:first-of-type, .events .sched-row:first-of-type { border-top: none; }
+  .sched-date { font-weight: bold; min-width: 96px; }
+  .sched-date.near { color: #b45309; }
+  .sched-date.soon { color: #b91c1c; }
+  .sched-row .comp { color: var(--accent); cursor: pointer; font-weight: bold; white-space: nowrap; }
+  .sched-row .what { flex: 1; word-break: break-all; }
+  .sched-row .left { font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .sched-row .left.soon { color: #b91c1c; font-weight: bold; }
+  .sched-row button { background: none; border: none; cursor: pointer; color: #b0b6c0; font-size: 14px; flex-shrink: 0; }
+  .sched-row button:hover { color: var(--accent); }
+  .sched-row button.x:hover { color: var(--danger); }
+  .sched-row.past { opacity: .55; }
+
   /* ---- 企業カード一覧 ---- */
   .grid {
     display: grid;
@@ -313,8 +343,8 @@
       <button type="submit">登録</button>
     </form>
     <div class="hint">
-      💡 <b>企業名 + 情報</b> で自動登録。URLはリンク化、「締切:6/30」「業界:IT」など「項目:値」も自動登録。
-      締切を入れるとカードに残り日数が表示されます。「PW: ○○」は自動で伏せ字になります。
+      💡 <b>企業名 + 情報</b> で自動登録。<b>「トヨタ 6/20 説明会」</b>のように日付を入れると予定欄に追加
+      (時刻も「6/20 14:00 面接」でOK)。「締切:6/30」「業界:IT」など「項目:値」も自動登録。「PW: ○○」は伏せ字になります。
     </div>
   </div>
 </div>
@@ -337,15 +367,26 @@ let backend = null;   // デスクトップ版(pywebview)のAPI。ブラウザ�
 let editing = null;   // {type:"field"|"note"|"name", idx}
 let flt = { status: "", kubun: "", sort: "new" };
 
+let loadFailed = false;
 async function loadData() {
   if (backend) {
-    try { return JSON.parse(await backend.load_data()) || []; }
-    catch { return []; }
+    try {
+      const raw = await backend.load_data();
+      loadFailed = false;
+      return JSON.parse(raw) || [];
+    } catch (e) {
+      loadFailed = true; // 読み込めていない状態の空データで上書きさせない
+      return [];
+    }
   }
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
   catch { return []; }
 }
 function save() {
+  if (loadFailed) {
+    alert("データの読み込みに失敗しているため保存できません。\nアプリを再起動してください(今の入力は保存されていません)。");
+    return;
+  }
   const json = JSON.stringify(companies);
   if (backend) backend.save_data(json);
   else localStorage.setItem(STORAGE_KEY, json);
@@ -411,6 +452,27 @@ function parseDateStr(s) {
   }
   return null;
 }
+function toISODate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function fromISODate(s) {
+  const [y, m, dd] = s.split("-").map(Number);
+  return new Date(y, m - 1, dd);
+}
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+function fmtEventDate(ev) {
+  const d = fromISODate(ev.date);
+  return `${d.getMonth()+1}/${d.getDate()}(${WEEKDAYS[d.getDay()]})${ev.time ? " " + ev.time : ""}`;
+}
+/* 「6/20」「6月20日」「2026/6/20」のような単独トークンか */
+function isDateToken(t) {
+  t = normName(t);
+  return /^(\d{4}[\/\-年])?\d{1,2}[\/月]\d{1,2}日?$/.test(t) && parseDateStr(t) !== null;
+}
+function getEvents(c) {
+  if (!c.events) c.events = []; // 旧データには予定欄がないため
+  return c.events;
+}
 function getDeadline(c) {
   for (const f of c.fields) {
     if (DEADLINE_KEYS.test(f.key)) {
@@ -434,6 +496,61 @@ function deadlineBadge(c) {
   if (n === 0) return `<span class="deadline soon">締切 今日!</span>`;
   const cls = n <= 3 ? "soon" : n <= 7 ? "near" : "";
   return `<span class="deadline ${cls}">締切 ${md} あと${n}日</span>`;
+}
+/* Googleカレンダーの予定作成画面(タイトル・日時入力済み)を開くURL */
+function gcalUrl(c, ev) {
+  const pad = n => String(n).padStart(2, "0");
+  const title = encodeURIComponent(`【${c.name}】${ev.text}`);
+  const d = fromISODate(ev.date);
+  const ymd = ev.date.replace(/-/g, "");
+  let dates;
+  if (ev.time) {
+    const [h, mi] = ev.time.split(":").map(Number);
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h + 1, mi); // 1時間の予定として作成
+    dates = `${ymd}T${pad(h)}${pad(mi)}00/` +
+      `${end.getFullYear()}${pad(end.getMonth()+1)}${pad(end.getDate())}T${pad(end.getHours())}${pad(end.getMinutes())}00`;
+  } else {
+    const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); // 終日予定
+    dates = `${ymd}/${next.getFullYear()}${pad(next.getMonth()+1)}${pad(next.getDate())}`;
+  }
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}`;
+}
+function openExternal(url) {
+  if (backend && backend.open_url) backend.open_url(url); // デスクトップ版: 既定ブラウザで開く
+  else window.open(url, "_blank", "noopener");
+}
+function gcalOpen(id, i) {
+  const c = companies.find(x => x.id === id);
+  if (c && c.events && c.events[i]) openExternal(gcalUrl(c, c.events[i]));
+}
+function deleteEvent(id, i) {
+  const c = companies.find(x => x.id === id);
+  if (c && c.events) { c.events.splice(i, 1); save(); render(); }
+}
+/* 今日以降の予定を日付順に。過ぎた予定は一覧には出さない */
+function upcomingEvents() {
+  const out = [];
+  for (const c of companies) {
+    (c.events || []).forEach((ev, i) => {
+      const n = daysLeft(fromISODate(ev.date));
+      if (n >= 0) out.push({ c, ev, i, n });
+    });
+  }
+  out.sort((a, b) => (a.ev.date + (a.ev.time || "")).localeCompare(b.ev.date + (b.ev.time || "")));
+  return out;
+}
+function schedRow(item, showCompany) {
+  const { c, ev, i, n } = item;
+  const cls = n <= 3 ? "soon" : n <= 7 ? "near" : "";
+  const left = n === 0 ? "今日!" : n === 1 ? "明日" : `あと${n}日`;
+  return `<div class="sched-row">
+    <span class="sched-date ${cls}">${fmtEventDate(ev)}</span>
+    ${showCompany ? `<span class="comp" onclick="openCompany('${c.id}')">${esc(c.name)}</span>` : ""}
+    <span class="what">${esc(ev.text)}</span>
+    <span class="left ${n <= 1 ? "soon" : ""}">${left}</span>
+    <button title="Googleカレンダーに登録" onclick="gcalOpen('${c.id}',${i})">📆</button>
+    <button class="x" title="削除" onclick="deleteEvent('${c.id}',${i})">✕</button>
+  </div>`;
 }
 function statusChip(status) {
   const col = STATUS_COLORS[status] || "#6b7280";
@@ -472,6 +589,17 @@ function handleInput(e) {
   }
   noteText = noteText.replace(/https?:\/\/[^\s]+/g, "").trim();
 
+  // 日付トークン抽出: 「企業名 6/20 説明会」「企業名 6/20 14:00 面接」→ 予定として登録
+  let eventDate = null, eventTime = null;
+  const tks = noteText ? noteText.split(/\s+/) : [];
+  if (tks.length && isDateToken(tks[0])) {
+    eventDate = parseDateStr(normName(tks.shift()));
+    if (tks.length && /^\d{1,2}[:：]\d{2}$/.test(normName(tks[0]))) {
+      eventTime = normName(tks.shift()).replace("：", ":");
+    }
+    noteText = tks.join(" ");
+  }
+
   // 「キー:値」抽出(キーは10文字以内、URLのコロンは上で除去済み)
   noteText = noteText.replace(/(\S{1,10})[:：]\s*(\S+)/g, (m, k, v) => {
     const exist = c.fields.find(f => f.key === k);
@@ -479,13 +607,26 @@ function handleInput(e) {
     return "";
   }).replace(/\s+/g, " ").trim();
 
-  if (noteText) c.notes.unshift({ text: noteText, at: Date.now() });
+  let addedEvent = null;
+  if (eventDate) {
+    addedEvent = { date: toISODate(eventDate), time: eventTime, text: noteText || "予定", at: Date.now() };
+    getEvents(c).push(addedEvent);
+    getEvents(c).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+  } else if (noteText) {
+    c.notes.unshift({ text: noteText, at: Date.now() });
+  }
 
   editing = null;
   save();
   input.value = "";
-  toast(isNew ? `「${name}」のページを作成しました` : `「${name}」に追記しました`);
+  toast(addedEvent ? `「${c.name}」の予定を追加しました`
+        : isNew ? `「${name}」のページを作成しました` : `「${name}」に追記しました`);
   render();
+
+  if (addedEvent &&
+      confirm(`予定「${fmtEventDate(addedEvent)} ${addedEvent.text}」を追加しました。\nGoogleカレンダーにも登録しますか?\n(登録画面が開くので「保存」を押すだけです)`)) {
+    openExternal(gcalUrl(c, addedEvent));
+  }
 }
 
 /* ---- 表示 ---- */
@@ -559,17 +700,21 @@ function renderList() {
     list = [...list].sort((a, b) => b.createdAt - a.createdAt);
   }
 
+  const ups = upcomingEvents();
+  const sched = ups.length
+    ? `<div class="schedule"><div class="sched-head">📅 直近の予定</div>${ups.map(u => schedRow(u, true)).join("")}</div>`
+    : "";
   const toolbar = companies.length ? renderToolbar(list.length) : "";
 
   if (!list.length) {
-    return toolbar + `<div class="empty">
+    return sched + toolbar + `<div class="empty">
       ${companies.length ? "条件に合う企業がありません" :
         `まだ企業が登録されていません。<br>
          下の入力欄に <b>「企業名 + 情報」</b> を打つと自動でページが作られます。<br>
          例: <b>サイバーエージェント 業界:IT 締切:7/15 https://www.cyberagent.co.jp</b>`}
     </div>`;
   }
-  return toolbar + `<div class="grid">` + list.map(c => {
+  return sched + toolbar + `<div class="grid">` + list.map(c => {
     const url = c.fields.find(f => f.key === "URL");
     const preview = c.notes[0] ? c.notes[0].text : (url ? url.value : "メモなし");
     return `<div class="company-card" onclick="openCompany('${c.id}')">
@@ -629,6 +774,22 @@ function renderDetail(c) {
       }).join("")
     : `<div class="note-row"><span style="color:var(--sub);font-size:13px">まだメモがありません</span></div>`;
 
+  const eventsHtml = (c.events || []).map((ev, i) => {
+    const n = daysLeft(fromISODate(ev.date));
+    const past = n < 0;
+    const cls = !past && n <= 3 ? "soon" : !past && n <= 7 ? "near" : "";
+    return `<div class="sched-row${past ? " past" : ""}">
+      <span class="sched-date ${cls}">${fmtEventDate(ev)}</span>
+      <span class="what">${esc(ev.text)}</span>
+      <span class="left ${!past && n <= 1 ? "soon" : ""}">${past ? "終了" : n === 0 ? "今日!" : n === 1 ? "明日" : `あと${n}日`}</span>
+      ${past ? "" : `<button title="Googleカレンダーに登録" onclick="gcalOpen('${c.id}',${i})">📆</button>`}
+      <button class="x" title="削除" onclick="deleteEvent('${c.id}',${i})">✕</button>
+    </div>`;
+  }).join("");
+  const eventsSection = eventsHtml
+    ? `<div class="section-title">📅 予定</div><div class="events">${eventsHtml}</div>`
+    : "";
+
   const dl = getDeadline(c);
   const dlTxt = dl ? (() => {
     const n = daysLeft(dl);
@@ -645,6 +806,7 @@ function renderDetail(c) {
       <button class="del" onclick="deleteCompany('${c.id}')">企業を削除</button>
     </div>
     <div class="created">${fmtDate(c.createdAt)} 登録${dlTxt}</div>
+    ${eventsSection}
     <div class="section-title">📌 基本情報</div>
     <div class="fields">${fieldsHtml}</div>
     <div class="section-title">📝 メモ(新しい順)</div>
@@ -750,13 +912,25 @@ function importData(input) {
   input.value = "";
 }
 
+let startSeq = 0;
 async function start(api) {
-  backend = api || null;
-  companies = await loadData();
-  render();
+  // デスクトップ版はブラウザ用フォールバックの後に本来の起動が来ることがある。
+  // 読み込み中は必ず入力を止め、後発の起動を常に優先する。
+  const seq = ++startSeq;
   const qi = document.getElementById("quickInput");
+  qi.disabled = true;
+  window.appReady = false;
+  backend = api || null;
+  const data = await loadData();
+  if (seq !== startSeq) return;
+  companies = data;
+  render();
+  if (loadFailed) {
+    qi.placeholder = "データの読み込みに失敗しました。アプリを再起動してください";
+    return;
+  }
   qi.disabled = false;
-  qi.placeholder = "例: トヨタ 締切:6/30 説明会参加 https://toyota.jp/recruit";
+  qi.placeholder = "例: トヨタ 6/20 説明会 (日付で予定登録、締切:6/30 で項目登録)";
   qi.focus();
   window.appReady = true; // 読み込み完了の目印(テストでも使用)
 }
