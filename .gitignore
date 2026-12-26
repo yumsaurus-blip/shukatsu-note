@@ -1,6 +1,7 @@
 # 個人データは絶対にアップロードしない
 companies.json
 companies.json.bak
+shukatsu-backup*.json
 *.bak
 *.json.tmp
 
